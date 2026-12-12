@@ -345,7 +345,18 @@ io.on('connection', (socket) => {
 
   socket.on('sendReaction', (emoji) => {
     if (gameState.options.emojiReactions) {
-      io.emit('reactionTriggered', { emoji, id: Date.now() + Math.random() });
+      const playerId = socketToPlayerId[socket.id];
+      const player = connectedPlayers[playerId];
+      const team = (gameState.format === 'TEAMS' && player?.teamId) 
+        ? gameState.teams.find(t => t.id === player.teamId) 
+        : null;
+
+      io.emit('reactionTriggered', { 
+        emoji, 
+        senderName: player ? player.name : '',
+        senderColor: team ? team.color : (player?.color || '#f59e0b'),
+        id: Date.now() + Math.random() 
+      });
     }
   });
 
