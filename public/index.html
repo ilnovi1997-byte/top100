@@ -779,9 +779,13 @@
     }
 
     function renderLobbyQRCode() {
-      if (qrRendered) return;
+      if (typeof QRCode === 'undefined') {
+        setTimeout(renderLobbyQRCode, 200);
+        return;
+      }
       const phoneUrl = `${window.location.origin}/play.html`;
       const qrDiv = document.getElementById('lobbyQrcode');
+      if (!qrDiv || (qrRendered && qrDiv.innerHTML.trim() !== "")) return;
       qrDiv.innerHTML = "";
       new QRCode(qrDiv, { text: phoneUrl, width: 140, height: 140 });
       document.getElementById('lobbyPhoneUrl').innerText = phoneUrl;
@@ -979,8 +983,7 @@
     function applyFastPaste() {
       const text = document.getElementById('fastPasteTextarea').value.trim();
       if (!text) return;
-      const lines = text.split('
-').map(l => l.trim()).filter(Boolean);
+      const lines = text.split('\n').map(l => l.trim()).filter(Boolean);
       const nameInputs = document.querySelectorAll('.row-name');
       lines.forEach((line, idx) => {
         if (idx < nameInputs.length) {
