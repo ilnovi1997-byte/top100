@@ -8,9 +8,31 @@
   <script src="/socket.io/socket.io.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
   <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;700;900&display=swap" rel="stylesheet">
-  <style>body { font-family: 'Montserrat', sans-serif; }</style>
+  <style>
+    body { font-family: 'Montserrat', sans-serif; }
+    .toast-banner {
+      position: fixed;
+      bottom: 18px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #0f172a;
+      color: #f8fafc;
+      border: 1px solid #f59e0b;
+      font-weight: 700;
+      font-size: 0.85rem;
+      padding: 0.65rem 1.2rem;
+      border-radius: 10px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
+      z-index: 9999;
+      display: none;
+      text-align: center;
+      max-width: 90vw;
+    }
+  </style>
 </head>
 <body class="bg-slate-950 text-white min-h-screen flex flex-col p-4 justify-between select-none">
+
+  <div id="toastBanner" class="toast-banner"></div>
 
   <!-- ENTRATA IN LOBBY -->
   <div id="joinScreen" class="flex-1 flex flex-col justify-center max-w-sm mx-auto w-full">
@@ -138,12 +160,30 @@
     let isMyTurn = true;
     let hapticsEnabled = true;
 
-    if (myPlayerId) {
-      socket.emit('reconnectPlayer', { playerId: myPlayerId });
+    function showToast(message) {
+      const banner = document.getElementById('toastBanner');
+      if (!banner) return;
+      banner.textContent = message;
+      banner.style.display = 'block';
+      clearTimeout(banner._hideTimeout);
+      banner._hideTimeout = setTimeout(() => {
+        banner.style.display = 'none';
+      }, 3200);
     }
+
+    // Riconnessione automatica ad ogni (ri)connessione del socket (stile Alebanda)
+    socket.on('connect', () => {
+      const savedId = localStorage.getItem('top100_playerId');
+      if (savedId) {
+        myPlayerId = savedId;
+        socket.emit('reconnectPlayer', { playerId: savedId });
+      }
+    });
 
     socket.on('sessionNotFound', () => {
       localStorage.removeItem('top100_playerId');
+      myPlayerId = null;
+      myPlayer = null;
       document.getElementById('joinScreen').classList.remove('hidden');
       document.getElementById('waitingScreen').classList.add('hidden');
       document.getElementById('gameScreen').classList.add('hidden');
@@ -190,6 +230,19 @@
       }
     });
 
+    socket.on('gameResetCompleted', () => {
+      localStorage.removeItem('top100_playerId');
+      myPlayerId = null;
+      myPlayer = null;
+      myAssignedTeam = null;
+      myScore = 0;
+      document.getElementById('teamHistory').innerHTML = '<div class="text-slate-600 italic text-[11px]">Nessuna risposta ancora...</div>';
+      document.getElementById('joinScreen').classList.remove('hidden');
+      document.getElementById('waitingScreen').classList.add('hidden');
+      document.getElementById('gameScreen').classList.add('hidden');
+      showToast('Partita azzerata dall\'Host.');
+    });
+
     function updateHeaderUI() {
       const hSub = document.getElementById('headerSubtitle');
       const hTitle = document.getElementById('headerTitle');
@@ -226,7 +279,7 @@
 
     function joinLobby() {
       const name = document.getElementById('nameInput').value.trim();
-      if (!name) return;
+      if (!name) return showToast('Inserisci il tuo nome!');
 
       if (!myPlayerId) {
         myPlayerId = 'usr_' + Date.now() + '_' + Math.random().toString(36).substr(2, 6);
@@ -249,6 +302,7 @@
       document.getElementById('phonePlayerName').innerText = player.name;
       document.getElementById('playerAvatarIcon').innerText = player.icon || '👤';
       document.getElementById('myPersonalScore').innerText = myScore;
+      showToast(`Benvenuto ${player.name}!`);
     });
 
     socket.on('teamAssignmentChanged', (team) => {
@@ -263,6 +317,7 @@
         preBadge.style.color = team.color;
         preName.innerText = `${team.icon} ${team.name}`;
         updateHeaderUI();
+        showToast(`Assegnato a: ${team.name}`);
       } else {
         preBadge.classList.add('hidden');
       }
@@ -463,6 +518,7 @@
     function leaveSession() {
       if (confirm("Vuoi davvero uscire e cambiare nome?")) {
         localStorage.removeItem('top100_playerId');
+        socket.emit('leavePlayer');
         window.location.reload();
       }
     }
