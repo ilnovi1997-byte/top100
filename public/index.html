@@ -60,6 +60,24 @@
       box-shadow: 0 4px 12px rgba(0, 0, 0, 0.7);
       white-space: nowrap;
     }
+    .toast-banner {
+      position: fixed;
+      bottom: 18px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #0f172a;
+      color: #f8fafc;
+      border: 1px solid #f59e0b;
+      font-weight: 700;
+      font-size: 0.9rem;
+      padding: 0.7rem 1.25rem;
+      border-radius: 10px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.7);
+      z-index: 9999;
+      display: none;
+      text-align: center;
+      max-width: 90vw;
+    }
     .frenzy-active {
       box-shadow: inset 0 0 50px rgba(239, 68, 68, 0.45);
       border-color: #ef4444 !important;
@@ -68,6 +86,7 @@
 </head>
 <body id="tvBody" class="bg-slate-950 text-white min-h-screen flex flex-col justify-between overflow-x-hidden select-none transition-all duration-500">
 
+  <div id="toastBanner" class="toast-banner"></div>
   <div id="emojiContainer" class="fixed inset-0 pointer-events-none z-50 overflow-hidden"></div>
 
   <!-- MODAL PRINCIPALE: LOBBY & CONFIGURAZIONE -->
@@ -249,6 +268,10 @@
             <span>🎲 MESCOLA & AVVIA</span>
           </button>
         </div>
+
+        <button onclick="resetFullGame()" class="w-full py-2 rounded-xl bg-rose-950/70 hover:bg-rose-900/70 border border-rose-800/70 text-rose-300 font-bold text-xs transition">
+          🔄 Azzera Partita e Giocatori
+        </button>
       </div>
 
     </div>
@@ -364,6 +387,7 @@
         <div class="flex items-center gap-2">
           <span id="modeBadge" class="text-[9px] font-black uppercase text-indigo-400">MODALITÀ: GARA LIVE</span>
           <span id="formatBadge" class="text-[9px] font-black uppercase bg-slate-800 text-slate-300 px-1.5 py-0.2 rounded">A SQUADRE</span>
+          <span id="onlinePlayersBadge" class="text-[9px] font-bold uppercase bg-emerald-500/20 text-emerald-300 px-1.5 py-0.2 rounded">Online: 0/0</span>
           <span id="frenzyBadge" class="hidden text-[9px] font-black uppercase bg-rose-600 text-white px-1.5 py-0.2 rounded animate-pulse">🚨 FRENZY x2</span>
         </div>
       </div>
@@ -409,6 +433,7 @@
 
       <button onclick="toggleFullscreen()" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs font-bold transition">⛶ TV</button>
       <button onclick="openLobbyModal()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-300">⚙️ Opzioni / QR</button>
+      <button onclick="resetFullGame()" title="Azzera completamente la partita e i giocatori" class="px-3 py-1.5 rounded-lg bg-rose-900/80 hover:bg-rose-700 border border-rose-700 text-xs font-black text-rose-200 transition">🔄 Reset Totale</button>
     </div>
   </header>
 
@@ -446,6 +471,40 @@
 
     const PRESET_COLORS = ['#ef4444', '#3b82f6', '#10b981', '#f59e0b', '#8b5cf6', '#ec4899', '#06b6d4', '#f97316'];
     const PRESET_ICONS = ['🔥', '⚡', '🦅', '🦁', '🚀', '👑', '🦈', '💎'];
+
+    function showToast(message) {
+      const banner = document.getElementById('toastBanner');
+      if (!banner) return;
+      banner.textContent = message;
+      banner.style.display = 'block';
+      clearTimeout(banner._hideTimeout);
+      banner._hideTimeout = setTimeout(() => {
+        banner.style.display = 'none';
+      }, 3500);
+    }
+
+    function updateOnlineBadge(counts) {
+      const el = document.getElementById('onlinePlayersBadge');
+      if (el && counts) {
+        el.textContent = `Online: ${counts.online}/${counts.total}`;
+      }
+    }
+
+    function resetFullGame() {
+      if (confirm("Azzerare completamente la partita e la lista giocatori connessi?")) {
+        socket.emit('resetFullGame');
+      }
+    }
+
+    socket.on('playersCountUpdated', (counts) => {
+      updateOnlineBadge(counts);
+    });
+
+    socket.on('gameResetCompleted', (data) => {
+      if (data && data.gameState) applyGameState(data.gameState);
+      showToast('Partita azzerata.');
+      openLobbyModal();
+    });
 
     // Reazioni Emoji Volanti ad alta visibilità con nome giocatore
     socket.on('reactionTriggered', (data) => {
@@ -787,7 +846,14 @@
       const qrDiv = document.getElementById('lobbyQrcode');
       if (!qrDiv || (qrRendered && qrDiv.innerHTML.trim() !== "")) return;
       qrDiv.innerHTML = "";
-      new QRCode(qrDiv, { text: phoneUrl, width: 140, height: 140 });
+      new QRCode(qrDiv, {
+        text: phoneUrl,
+        width: 140,
+        height: 140,
+        colorDark: "#0f172a",
+        colorLight: "#ffffff",
+        correctLevel: QRCode.CorrectLevel.H
+      });
       document.getElementById('lobbyPhoneUrl').innerText = phoneUrl;
       qrRendered = true;
     }
@@ -933,7 +999,7 @@
 
     socket.on('categoryDataForEdit', (cat) => {
       if (cat) openCategoryEditor(cat);
-      else alert("Impossibile caricare la categoria!");
+      else showToast("Impossibile caricare la categoria!");
     });
 
     function openCategoryEditor(catData) {
@@ -1014,7 +1080,7 @@
           }
         }
       });
-      alert(`✨ Generati e arricchiti alias per ${count} posizioni!`);
+      showToast(`✨ Generati e arricchiti alias per ${count} posizioni!`);
     }
 
     function downloadJsonFile() {
@@ -1046,7 +1112,7 @@
     function saveCategoryFromEditor() {
       const title = document.getElementById('editorCatTitle').value.trim();
       const catId = document.getElementById('editorCatId').value.trim();
-      if (!title) return alert("Inserisci un titolo per la categoria!");
+      if (!title) return showToast("Inserisci un titolo per la categoria!");
 
       const rows = document.querySelectorAll('#editorRowsContainer tr');
       const items = [];
@@ -1061,10 +1127,10 @@
 
     socket.on('categorySaveResult', (res) => {
       if (res.success) {
-        alert("💾 Categoria salvata con successo!");
+        showToast("💾 Categoria salvata con successo!");
         closeCategoryEditor();
         document.getElementById('categorySelect').value = res.savedId;
-      } else alert(`Errore: ${res.message}`);
+      } else showToast(`Errore: ${res.message}`);
     });
 
     socket.on('categoriesUpdated', (list) => {
@@ -1088,6 +1154,7 @@
       updateInitialsBtnUI();
       applyGameState(data.gameState);
       updatePlayersWaitingUI(data.playersList || []);
+      if (data.playersCount) updateOnlineBadge(data.playersCount);
       renderLobbyQRCode();
     });
 
